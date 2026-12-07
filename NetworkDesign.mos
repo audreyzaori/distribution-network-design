@@ -1,0 +1,77 @@
+model ModelName
+  uses "mmxprs"
+  ! uses "mminsight" ! uncomment this line for an Xpress Insight model
+
+name:="data.txt"
+
+  declarations !Sets
+    n,m:integer !Cardinalidad del grafo
+  end-declarations
+
+  initializations from name
+    n m
+  end-initializations
+
+ declarations
+	O= 1..m !conjunto de oferta m=14
+	D= 1..n !conjunto de demanda n=30
+	op: array (1..6) of set of integer !Conjunto de opciones para cada sitio
+	y: array (O) of mpvar !Si se usa la opcion del sitio
+	x: array(O,D) of mpvar !Numero de pz a enviar de almacen i a ciudad j
+	a: array(O) of integer !oferta del sitio
+	b: array(D) of integer !demanda
+	f: array(O) of real !Costos fijos
+	km:array(O,D) of integer !Distancia del almacen i a ciudad j
+	c: array(O,D) of real !km(i,j)*alpha
+	nodos:array(O) of string
+	alpha:real !costo por Pz por km
+	fo:real
+end-declarations
+
+e:=1-0.0001
+
+nodos::["S1:O1","S1:O2","S1:O3","S2:O1","S2:O2","S3:O1","S3:O2","S3:O3","S4","S5:O1","S5:O2","S6:O1","S6:O2","S6:O3"]
+
+initializations from name
+	 a b km alpha f op
+end-initializations
+
+forall(i in O,j in D) c(i,j):=km(i,j)*alpha !Calcular matriz de costos
+z:=(sum(i in O,j in D)(c(i,j)*x(i,j))+sum(i in O)(y(i)*f(i)))
+!-------------------------Restricciones de opciones--------------------------------------
+
+forall(i in 1..6) sum(j in op(i))y(j)<=1
+forall(i in O) y(i) is_binary
+!---------------------------------Transporte---------------------------------------------
+forall(i in O) sum(j in D) x(i,j)<=y(i)*a(i) !No se debe rebasar la capacidad
+forall(j in D) sum(i in O) x(i,j)=b(j)!Todas las demandas deben ser cubiertas
+minimize(z)
+!-------------------------------Impresion de resultados----------------------------------
+writeln
+ writeln("Costos Totales: $",getobjval)
+ writeln("Costos fijos: $",SUM(i in O|getsol(y(i))>e)getsol(y(i))*f(i))
+ writeln("Distribucion: $",SUM(i in O,j in D|getsol(x(i,j))>e)getsol(x(i,j))*c(i,j))
+ writeln
+
+forall(i in O|getsol(y(i))>e) do
+writeln
+  writeln(nodos(i)," Distributes: ")
+    forall(j in D|getsol(x(i,j))>e) do
+      writeln("To city ", j, ": ",getsol(x(i,j)))
+    end-do
+end-do
+!-------------------------------Impresion de resultados a .txt----------------------------------
+fopen("resultados.txt",F_OUTPUT)
+forall(i in O) write(nodos(i),",")
+writeln
+forall(j in D) do
+ forall(i in O) do
+   if getsol(x(i,j))>e then
+    write(getsol(x(i,j)),",")
+    else
+    write("0,")
+  end-if
+ end-do
+ writeln
+end-do
+end-model
